@@ -1,143 +1,118 @@
-# Volunteer Shift Hub - Lab 02
+# Volunteer Shift Hub
 
-Spring Boot REST API for a directory of organizers and their volunteer shift listings. This submission implements **Lab 02**, using two persisted modules: `OrganizerProfile` and `VolunteerShift`.
+Volunteer Shift Hub is a Spring Boot REST API that helps community organizations manage organizer profiles and volunteer shift listings.
 
-## Setup and database
+## Tech Stack
 
-Requirements: Java 17 or newer and an internet connection for Maven's first dependency download. Maven is provided by the wrapper. Python 3 is needed only for the restart verification script.
+- Java 17+
+- Spring Boot
+- Spring Data JPA
+- H2 Database
+- Maven
 
-```bash
-./mvnw clean verify
+## Features
+
+- Create, view, and update organizer profiles
+- Create, view, and update volunteer shift listings
+- Search profiles and shifts by cause tags
+- Find shifts belonging to an organizer
+- Support full updates using PUT and partial updates using PATCH
+- Validate input and prevent duplicate organizer emails
+- Persist records across application restarts
+
+## Project Structure
+
+The application uses a layered architecture:
+
+- **Controllers** — Handle HTTP requests and responses
+- **Services** — Implement business logic and validation
+- **Repositories** — Access the database using Spring Data JPA
+- **Entities** — Represent persisted records
+- **DTOs** — Define request and response formats
+
+Base package: `edu.sst.volunteershifthub`
+
+## Getting Started
+
+### Prerequisites
+
+- Java 17 or newer
+- Git
+
+### Clone the Repository
+
+git clone https://github.com/Abhi1818Singh/VolunteerShift.git
+cd VolunteerShift
+
+### Run the Application
+
 ./mvnw spring-boot:run
-```
 
-On Windows use `mvnw.cmd` instead of `./mvnw`. The API runs at `http://localhost:8080`. Alternatively, after building:
+On Windows, use `mvnw.cmd` instead of `./mvnw`.
 
-```bash
-java -jar target/VolunteerShift-0.0.1-SNAPSHOT.jar
-```
+The application runs at `http://localhost:8080`.
 
-The relational database is **file-backed H2**, configured in `src/main/resources/application.properties`:
+## API Endpoints
 
-- JDBC URL: `jdbc:h2:file:./data/volunteershifthub`
-- Username: `sa`; password: empty (local lab configuration).
-- Hibernate `ddl-auto=update` creates/updates the schema without clearing records on restart.
-- Data is stored in `data/volunteershifthub.mv.db`, relative to the process's working directory. Start from the same directory to reopen the same database. Only one application process should open this embedded database at a time.
-- The `data/` directory is ignored by Git. Stop the application before deleting this directory if you intentionally want to reset local data.
-- No seed data is inserted automatically. The requests below create the lab's sample records.
-- Integration tests use a separate in-memory H2 database; the restart script uses a temporary directory. Neither touches the local application data.
-
-## Architecture and data model
-
-Base package: `edu.sst.volunteershifthub`; entry point: `VolunteerShiftHubApplication`.
-
-```text
-src/main/java/edu/sst/volunteershifthub/
-  controller/   OrganizerProfileController, VolunteerShiftController
-  service/      OrganizerProfileService, VolunteerShiftService, InputValidation
-  entity/       OrganizerProfile, VolunteerShift
-  repository/   OrganizerProfileRepository, VolunteerShiftRepository
-  dto/          Separate CreateRequest, ReplaceRequest, PatchRequest, Response per entity
-```
-
-Each controller delegates to its corresponding service. Services validate input, map DTOs, enforce ownership references, and run writes in transactions. Repositories extend `JpaRepository<Entity, Long>`.
-
-An organizer stores generated `id`, `organizationName`, unique `email`, `mission`, and `causes`. A shift stores generated `id`, `title`, `description` (including meeting details), `causeTags`, and an owner. The persisted JPA `@ManyToOne` relationship uses a non-null `owner_id` foreign key: one organizer can own many shifts; a shift must reference an existing organizer. Tags are persisted as element collections.
-
-Repositories provide the required `findByEmailIgnoreCase`, `findDistinctByTag`, and `findByOwner_Id` methods. Custom tag queries use bound parameters, case-insensitive **whole-tag equality**, and `DISTINCT`. Owner lookups verify that the organizer exists before fetching listings.
-
-## DTO and validation decisions
-
-| Resource | Editable DTO fields | Response fields |
+| Method | Endpoint | Description |
 | --- | --- | --- |
-| OrganizerProfile | `organizationName`, `email`, `mission`, `causes` | Editable fields plus `id` |
-| VolunteerShift | `title`, `description`, `causeTags`, `ownerId` | Editable fields plus `id` |
+| POST | `/api/profiles` | Create an organizer profile |
+| GET | `/api/profiles` | List all organizer profiles |
+| GET | `/api/profiles/{id}` | Retrieve an organizer profile |
+| PUT | `/api/profiles/{id}` | Replace an organizer profile |
+| PATCH | `/api/profiles/{id}` | Partially update an organizer profile |
+| GET | `/api/profiles/search?tag=environment` | Search profiles by tag |
+| POST | `/api/listings` | Create a volunteer shift |
+| GET | `/api/listings` | List all volunteer shifts |
+| GET | `/api/listings/{id}` | Retrieve a volunteer shift |
+| PUT | `/api/listings/{id}` | Replace a volunteer shift |
+| PATCH | `/api/listings/{id}` | Partially update a volunteer shift |
+| GET | `/api/listings/search?tag=cleanup` | Search shifts by tag |
+| GET | `/api/listings/by-owner/{ownerId}` | Find shifts belonging to an organizer |
 
-- Controllers accept request DTOs and return response DTOs. Entities and nested owner objects are never returned.
-- IDs are generated by the database and are not writable DTO fields. PUT/PATCH preserve the existing ID.
-- POST and PUT require **all** editable fields. PUT replaces the complete editable state, including tags and the shift's owner.
-- PATCH changes only non-null supplied fields. **Explicit JSON `null` is treated exactly like an omitted field: leave the existing value unchanged.** An empty `{}` patch is a no-op returning 200. This API does not support clearing required fields with null.
-- Nonblank strings are trimmed. Maximum lengths: mission 1000, description 2000, and other strings/tags 255 characters.
-- Email syntax is checked and emails are stored lowercase. Case-insensitive duplicates return 409 on create, PUT, and PATCH; retaining one's own email is allowed. A database unique constraint also guards against concurrent duplicate writes.
-- Tag arrays must contain at least one nonblank, non-null string. Tags are trimmed, lowercased, and deduplicated. PATCH replaces the supplied tag array; an empty array is invalid.
-- IDs must be positive integers. A well-formed positive ID that does not exist returns 404.
-- Search uses the required `tag` query parameter. A missing or blank parameter is invalid. List/search results with no matches are `[]`.
-- Errors use Spring's built-in handling and `ResponseStatusException`; there is no custom global error handler.
+## Database
 
-## Endpoints
+The application uses a file-backed H2 relational database. Records are stored in the local `data/` directory and remain available after restarting the application from the same working directory.
 
-| HTTP | Path | Exact controller/service method | Success |
-| --- | --- | --- | --- |
-| POST | `/api/profiles` | `create` | 201 |
-| GET | `/api/profiles` | `findAll` | 200 |
-| GET | `/api/profiles/{id}` | `findById` | 200 |
-| PUT | `/api/profiles/{id}` | `replace` | 200 |
-| PATCH | `/api/profiles/{id}` | `patch` | 200 |
-| GET | `/api/profiles/search?tag=environment` | `searchByTag` | 200 |
-| POST | `/api/listings` | `create` | 201 |
-| GET | `/api/listings` | `findAll` | 200 |
-| GET | `/api/listings/{id}` | `findById` | 200 |
-| PUT | `/api/listings/{id}` | `replace` | 200 |
-| PATCH | `/api/listings/{id}` | `patch` | 200 |
-| GET | `/api/listings/search?tag=cleanup` | `searchByTag` | 200 |
-| GET | `/api/listings/by-owner/{ownerId}` | `findByOwnerId` | 200 |
+Database configuration is available in:
 
-Errors: **400** invalid input, **404** missing record or owner, **409** conflicting contact email.
+`src/main/resources/application.properties`
 
-## Sample walkthrough and request examples
+## Update and Validation Rules
 
-Run these against a fresh database. Copy the generated IDs from the POST responses into `PROFILE_ID` and `SHIFT_ID`; the example values of 1 assume an empty database.
+- POST and PUT require all editable fields.
+- PATCH updates only supplied non-null fields.
+- Explicit null values in PATCH leave existing values unchanged.
+- Organizer emails must be unique, regardless of case.
+- Each shift must reference an existing organizer.
+- Tag searches match complete tags without regard to case.
 
-```bash
-BASE=http://localhost:8080
+## Response Status Codes
 
-curl -i -X POST "$BASE/api/profiles" -H 'Content-Type: application/json' \
-  -d '{"organizationName":"River Cleanup Collective","email":"river-team@example.test","mission":"Organizes riverside cleanups","causes":["environment"]}'
-PROFILE_ID=1
+| Status | Meaning |
+| --- | --- |
+| 200 | Successful read or update |
+| 201 | Record created |
+| 400 | Invalid input |
+| 404 | Record or organizer not found |
+| 409 | Organizer email already exists |
 
-curl -i -X POST "$BASE/api/listings" -H 'Content-Type: application/json' \
-  -d "{\"title\":\"Riverside sorting shift\",\"description\":\"Saturday 09:00 at the east entrance\",\"causeTags\":[\"cleanup\"],\"ownerId\":$PROFILE_ID}"
-SHIFT_ID=1
+## Testing
 
-curl -i "$BASE/api/profiles"
-curl -i "$BASE/api/profiles/$PROFILE_ID"
-curl -i "$BASE/api/listings"
-curl -i "$BASE/api/listings/$SHIFT_ID"
-curl -i "$BASE/api/profiles/search?tag=EnViRoNmEnT"
-curl -i "$BASE/api/listings/search?tag=ClEaNuP"
-curl -i "$BASE/api/listings/by-owner/$PROFILE_ID"
+Run the build and integration tests:
 
-curl -i -X PUT "$BASE/api/profiles/$PROFILE_ID" -H 'Content-Type: application/json' \
-  -d '{"organizationName":"River Cleanup Collective","email":"river-team@example.test","mission":"Keeps local rivers clean","causes":["environment","community"]}'
-curl -i -X PUT "$BASE/api/listings/$SHIFT_ID" -H 'Content-Type: application/json' \
-  -d "{\"title\":\"Riverside sorting shift\",\"description\":\"Sunday 10:00 at the east entrance\",\"causeTags\":[\"cleanup\",\"community\"],\"ownerId\":$PROFILE_ID}"
-
-curl -i -X PATCH "$BASE/api/profiles/$PROFILE_ID" -H 'Content-Type: application/json' \
-  -d '{"mission":"Cleaner rivers together","email":null}'
-curl -i -X PATCH "$BASE/api/listings/$SHIFT_ID" -H 'Content-Type: application/json' \
-  -d '{"title":"Updated sorting shift","description":null}'
-# Only mission/title change. Email/description and all other fields stay unchanged.
-curl -i "$BASE/api/profiles/$PROFILE_ID"
-curl -i "$BASE/api/listings/$SHIFT_ID"
-```
-
-## Verification
-
-```bash
 ./mvnw clean verify
+
+Verify persistence across a full application restart:
+
 python3 scripts/verify_restart.py
-```
 
-The integration suite covers all 13 routes, DTO shapes, one-to-many ownership, PUT, PATCH/null semantics, rollback of invalid updates, tag normalization and exact matching, empty results, malformed input, missing records/owners, and email conflicts.
+Additional verification steps are available in `docs/lab02-verification.md`.
 
-The restart script launches the packaged application, creates the exact sample profile and shift, terminates the JVM, restarts against the same default file-backed database, and checks both records, IDs, tags, and ownership through HTTP.
+## Future Scope
 
-See [the equivalent request checklist and recorded verification results](docs/lab02-verification.md) for the submission evidence.
-
-## Scope and submission
-
-Lab 02 is the persisted directory foundation. Event publishing, capacity enforcement, volunteer sign-ups, and cancellations belong to later labs. Authentication, pagination, and a global error handler are outside this submission.
-
-Repository: https://github.com/Abhi1818Singh/VolunteerShift
-
-For the instructor's submission form, provide your full name, SST email, SST roll number, repository URL, and the **full pushed commit hash** obtained with `git rev-parse HEAD`. Verify that it matches `git ls-remote origin refs/heads/main`. The repository is public, so the instructor can read it without a collaborator invitation. The form itself must be completed with the student's own SST details.
+- Event publishing
+- Volunteer sign-ups
+- Shift capacity management
+- Cancellations and notifications
+- Authentication and role-based access
