@@ -4,6 +4,9 @@ import edu.sst.volunteershifthub.dto.OrganizerProfileCreateRequest;
 import edu.sst.volunteershifthub.dto.OrganizerProfilePatchRequest;
 import edu.sst.volunteershifthub.dto.OrganizerProfileReplaceRequest;
 import edu.sst.volunteershifthub.dto.OrganizerProfileResponse;
+import edu.sst.volunteershifthub.dto.OrganizerProfilePageResponse;
+import org.springframework.data.domain.*;
+import edu.sst.volunteershifthub.exception.*;
 import edu.sst.volunteershifthub.entity.OrganizerProfile;
 import edu.sst.volunteershifthub.repository.OrganizerProfileRepository;
 import org.springframework.http.HttpStatus;
@@ -44,10 +47,8 @@ public class OrganizerProfileService {
     }
 
     @Transactional(readOnly = true)
-    public List<OrganizerProfileResponse> findAll() {
-        return repository.findAll().stream()
-                .map(this::toResponse)
-                .toList();
+    public OrganizerProfilePageResponse findAll(int page, int size) {
+        return page(repository.findAll(PageRequest.of(page,size,Sort.by("id").ascending())));
     }
 
     @Transactional(readOnly = true)
@@ -103,19 +104,17 @@ public class OrganizerProfileService {
     }
 
     @Transactional(readOnly = true)
-    public List<OrganizerProfileResponse> searchByTag(String tag) {
+    public OrganizerProfilePageResponse searchByTag(String tag,int page,int size) {
         String normalizedTag = requireNonBlank(tag, "tag");
-        return repository.findDistinctByTag(normalizedTag).stream()
-                .map(this::toResponse)
-                .toList();
+        return page(repository.findDistinctByTag(normalizedTag,PageRequest.of(page,size,Sort.by("id").ascending())));
     }
+    private OrganizerProfilePageResponse page(Page<OrganizerProfile> p){return new OrganizerProfilePageResponse(p.getContent().stream().map(this::toResponse).toList(),p.getNumber(),p.getSize(),p.getTotalElements(),p.getTotalPages(),p.isFirst()||p.getTotalElements()==0,p.isLast()||p.getTotalElements()==0);}
 
     @Transactional(readOnly = true)
     public OrganizerProfile getEntityOrThrow(Long id) {
         requirePositiveId(id);
         return repository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "OrganizerProfile not found: " + id));
+                .orElseThrow(() -> new OrganizerProfileNotFoundException("OrganizerProfile not found: " + id));
     }
 
     private OrganizerProfile saveProfile(OrganizerProfile profile) {
@@ -123,15 +122,14 @@ public class OrganizerProfileService {
             // Flush inside the transaction so a concurrent duplicate also returns 409.
             return repository.saveAndFlush(profile);
         } catch (DataIntegrityViolationException exception) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Contact email is already in use", exception);
+            throw new DuplicateOrganizerProfileEmailException("Contact email is already in use");
         }
     }
 
     private void ensureEmailAvailable(String email, Long currentId) {
         repository.findByEmailIgnoreCase(email).ifPresent(found -> {
             if (currentId == null || !found.getId().equals(currentId)) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT, "Contact email is already in use: " + email);
+                throw new DuplicateOrganizerProfileEmailException("Contact email is already in use: " + email);
             }
         });
     }

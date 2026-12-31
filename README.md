@@ -116,3 +116,7 @@ Additional verification steps are available in `docs/lab02-verification.md`.
 - Shift capacity management
 - Cancellations and notifications
 - Authentication and role-based access
+
+## Lab 03 updates
+
+Collection endpoints support database pagination with `page` (default `0`) and `size` (default `10`, from 1 to 100). Responses include `content`, `page`, `size`, `totalElements`, `totalPages`, `first`, and `last`; records are ordered by ID. Example: `GET /api/listings/search?tag=cleanup&page=0&size=10`. Request DTOs and query/path parameters are validated. Errors use a consistent JSON shape with `status`, `message`, `path`, and `errors`.

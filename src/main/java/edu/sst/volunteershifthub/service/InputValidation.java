@@ -1,7 +1,7 @@
 package edu.sst.volunteershifthub.service;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import edu.sst.volunteershifthub.exception.InvalidRequestException;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -53,7 +53,7 @@ final class InputValidation {
         }
     }
 
-    static ResponseStatusException badRequest(String message) {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    static InvalidRequestException badRequest(String message) {
+        return new InvalidRequestException(message);
     }
 }

@@ -1,11 +1,12 @@
 package edu.sst.volunteershifthub.dto;
 
 import java.util.List;
+import jakarta.validation.constraints.*;
 
 public record OrganizerProfilePatchRequest(
-        String organizationName,
-        String email,
-        String mission,
-        List<String> causes
+        @Size(min = 2, max = 100) String organizationName,
+        @Email @Size(max = 254) String email,
+        @Size(min = 5, max = 1000) String mission,
+        List<@NotBlank @Size(min = 1, max = 40) String> causes
 ) {
 }
